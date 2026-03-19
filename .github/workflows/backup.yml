@@ -1,0 +1,42 @@
+name: Daily Supabase Backup
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Dump database & Compress
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          mkdir -p backups
+          # Jalankan pg_dump menggunakan Docker image postgres:17 super ringan 
+          docker run --rm -e DB_URL="$DATABASE_URL" postgres:17-alpine sh -c 'pg_dump --no-owner --no-privileges "$DB_URL"' | gzip > backups/backup-$(date +%F).sql.gz
+
+      - name: Cleanup old backups (keep last 7)
+        run: |
+          cd backups
+          ls -1 backup-*.sql.gz | sort | head -n -7 | xargs -r rm -f --
+
+      - name: Commit & push
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add backups/
+          git diff --quiet && git diff --staged --quiet || \
+          (git commit -m "chore(backup): database backup $(date +%F)" && git push)

@@ -1,0 +1,6 @@
+# Ignore actual backup files - they contain sensitive database data
+backups/*.sql
+backups/*.sql.gz
+
+# Keep the directory structure
+!backups/.gitkeep
